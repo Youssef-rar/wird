@@ -1,0 +1,58 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>وِرد</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#eef3f1;--page:#fff;--ink:#14302b;--main:#0f6b5c;--bad:#b3362d;--mark:#d9a62e}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1c19;--page:#142824;--ink:#e4efeb;--main:#3fae97;--bad:#ff8278}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,sans-serif;padding:12px 12px 90px}
+select,input,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--main);background:var(--page);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row>select{flex:1}input{width:70px}
+#text{background:var(--page);border-block:3px double var(--mark);padding:16px;font:28px/2.4 'Amiri Quran',serif;text-align:justify}
+.w.h{color:transparent;border-bottom:2px dotted var(--main)}.w.ok{color:var(--main)}.w.no{color:var(--bad);border-bottom:2px solid}
+.n{color:var(--mark);font-size:18px;margin:0 6px}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;gap:6px;padding:10px;background:var(--page)}
+nav button{flex:1}#mic{background:var(--main);color:var(--page);font-weight:700;flex:2}
+</style></head><body>
+<h2>وِرد</h2>
+<div class="row"><select id="surah"></select></div>
+<div class="row">من آية <input id="from" type="number" min="1" value="1"> إلى <input id="to" type="number" min="1" value="7"><button id="load">اعرض</button></div>
+<details><summary>خطة الحفظ</summary><div class="row">آيات في اليوم <input id="per" type="number" min="1" value="5"><button id="mk">ابدأ خطة للسورة دي</button><button id="done">خلصت ورد النهارده</button></div><p id="plan"></p></details>
+<details><summary>سجل الأخطاء</summary><div id="log"></div><button id="clr">امسح السجل</button></details>
+<p id="msg"></p><div id="text"></div>
+<nav><button id="mic">ابدأ التسميع</button><button id="hide">اخفي</button><button id="peek">تلميح</button><button id="play">اسمع</button></nav>
+<script>
+const $=id=>document.getElementById(id),API='https://api.alquran.cloud/v1/surah';
+const get=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},set=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}};
+const norm=s=>s.replace(/\u0670/g,'').replace(/[^\u0621-\u064A\u0671]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'');
+function dist(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]}
+const same=(a,b)=>a===b||(b.length>3&&dist(a,b)<=1);
+let words=[],ayahs=[],pos=0,on=false,rec,hidden=false,audio;
+async function init(){try{const d=(await(await fetch(API)).json()).data;$('surah').innerHTML=d.map(s=>`<option value="${s.number}">${s.number}. ${s.name}</option>`).join('')}catch{$('msg').textContent='تعذر التحميل. اتأكد من النت وافتح الصفحة تاني.'}}
+async function load(){stop();const n=+$('surah').value;$('msg').textContent='جاري التحميل…';
+try{const d=(await(await fetch(`${API}/${n}/quran-simple`)).json()).data;
+const a=Math.max(1,+$('from').value),b=Math.min(d.numberOfAyahs,Math.max(a,+$('to').value));
+ayahs=d.ayahs.slice(a-1,b);words=[];pos=0;$('text').innerHTML='';
+for(const y of ayahs){let t=y.text.trim().split(/\s+/);if(y.numberInSurah==1&&n!=1&&n!=9)t=t.slice(4);
+for(const w of t){if(!norm(w))continue;const el=document.createElement('span');el.className='w'+(hidden?' h':'');el.textContent=w;$('text').append(el,' ');words.push({el,k:norm(w),w,at:`${d.name} آية ${y.numberInSurah}`})}
+$('text').insertAdjacentHTML('beforeend',`<span class="n">﴿${y.numberInSurah}﴾</span> `)}
+$('msg').textContent=''}catch{$('msg').textContent='تعذر تحميل السورة. جرب تاني.'}}
+function mistake(x,said){if(x.bad)return;x.bad=true;x.el.className='w no';navigator.vibrate?.(150);const l=get('log',[]);l.unshift({w:x.w,at:x.at,said,d:new Date().toLocaleDateString('ar-EG')});set('log',l.slice(0,200));showLog()}
+function hear(text){for(const s of text.split(/\s+/).map(norm).filter(Boolean)){const x=words[pos];if(!x)break;let j=-1;for(let i=pos;i<pos+4&&words[i];i++)if(same(s,words[i].k)){j=i;break}
+if(j<0){if(!(pos&&same(s,words[pos-1].k)))mistake(x,s);continue}
+for(;pos<j;pos++)mistake(words[pos],'(اتنسيت)');if(!words[j].bad)words[j].el.className='w ok';pos++}
+words[pos]?.el.scrollIntoView({block:'center'});if(words.length&&pos>=words.length){stop();$('msg').textContent=`خلصت. كلمات فيها غلط: ${words.filter(w=>w.bad).length}`}}
+function stop(){on=false;rec?.abort();$('mic').textContent='ابدأ التسميع'}
+$('mic').onclick=()=>{if(on)return stop();if(!words.length){$('msg').textContent='السورة لسه متحملتش. افتح التطبيق من رابط https في Chrome، مش من معاينة الملف.';return}const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('msg').textContent='المتصفح ده مش بيدعم التعرف على الصوت. افتح بـ Chrome.';return}
+if(pos>=words.length){pos=0;words.forEach(w=>{w.bad=false;w.el.className='w'+(hidden?' h':'')})}
+audio?.pause();rec=new R();rec.lang='ar-SA';rec.onresult=e=>hear(e.results[e.resultIndex][0].transcript);
+rec.onerror=e=>{if(!['no-speech','aborted'].includes(e.error)){on=false;$('msg').textContent='مشكلة في الميكروفون أو النت: '+e.error}};
+rec.onend=()=>{if(on)rec.start();else $('mic').textContent='ابدأ التسميع'};on=true;rec.start();$('mic').textContent='وقف';$('msg').textContent=''};
+$('hide').onclick=()=>{hidden=!hidden;words.slice(pos).forEach(w=>{if(!w.bad)w.el.classList.toggle('h',hidden)});$('hide').textContent=hidden?'اظهر':'اخفي'};
+$('peek').onclick=()=>words[pos]?.el.classList.remove('h');
+$('play').onclick=()=>{if(audio&&!audio.paused){audio.pause();return}stop();let i=0;const next=()=>{if(!ayahs[i])return;audio=new Audio(`https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ayahs[i++].number}.mp3`);audio.onended=next;audio.play()};next()};
+function showLog(){$('log').innerHTML=get('log',[]).map(m=>`<p><b>${m.w}</b> (${m.at})، ${m.d}</p>`).join('')||'<p>مفيش أخطاء متسجلة.</p>'}
+$('clr').onclick=()=>{set('log',[]);showLog()};
+function showPlan(){const p=get('plan');if(!p)return;const end=p.next+p.per-1;$('plan').textContent=`ورد النهارده: ${p.name} من ${p.next} إلى ${end}`;$('surah').value=p.s;$('from').value=p.next;$('to').value=end}
+$('mk').onclick=()=>{set('plan',{s:$('surah').value,name:$('surah').selectedOptions[0].text,per:Math.max(1,+$('per').value),next:+$('from').value});showPlan();load()};
+$('done').onclick=()=>{const p=get('plan');if(!p)return;p.next+=p.per;set('plan',p);showPlan();load()};
+$('load').onclick=load;showLog();init().then(()=>{if($('surah').value){showPlan();load()}});
+</script></body></html>
