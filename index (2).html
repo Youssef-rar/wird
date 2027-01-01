@@ -1,0 +1,63 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>وِرد</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#f3f1fb;--card:#ffffffcc;--ink:#1d1b3a;--main:#5b4be0;--two:#0e9f8e;--bad:#d6365c;--mark:#c88a12;--line:#5b4be026;--g1:#a99cff66;--g2:#6fe3cf66;--btn:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0c0b1d;--card:#1a1836cc;--ink:#eeecff;--main:#9d8cff;--two:#4fe0c8;--bad:#ff7a98;--mark:#f2c45a;--line:#ffffff1a;--g1:#5b3fd455;--g2:#0e9f8e40;--btn:#14122b}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 100% 0,var(--g1),transparent 55%),radial-gradient(circle at 0 100%,var(--g2),transparent 55%),var(--bg) fixed;color:var(--ink);font-family:Tajawal,sans-serif;padding:18px 14px 110px}
+main{max-width:720px;margin:auto}
+h1{margin:0 0 14px;font-size:34px;color:var(--main)}
+select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+button{cursor:pointer}button:active{transform:scale(.96)}
+#surah{width:100%;font-size:19px;margin-bottom:12px}option{background:var(--btn)}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+#msg{color:var(--bad);margin:6px 2px;min-height:1em}
+#text{background:var(--card);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:28px;padding:22px 18px;font:29px/2.5 'Amiri Quran',serif;text-align:center;box-shadow:0 18px 50px -24px var(--main)}
+.w{border-radius:8px;transition:color .15s}.w.h{color:transparent;border-bottom:3px solid var(--line)}.w.ok{color:var(--two)}.w.no{color:var(--bad);background:#d6365c1f}
+.n{color:var(--mark);font-size:18px;margin:0 6px}
+nav{position:fixed;bottom:12px;inset-inline:12px;max-width:720px;margin:auto;display:flex;gap:8px;padding:8px;background:var(--card);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:24px}
+nav button{flex:1;border:0;background:transparent;padding:12px 4px}
+nav #mic{flex:2;font-weight:700;color:var(--btn);background:linear-gradient(120deg,var(--main),var(--two))}
+</style></head><body>
+<main><h1>وِرد</h1>
+<select id="surah" aria-label="السورة"></select>
+<details><summary>سجل الأخطاء</summary><div id="log"></div><button id="clr">امسح السجل</button></details>
+<p id="msg"></p><div id="text"></div></main>
+<nav><button id="mic">ابدأ التسميع</button><button id="hide">اخفي</button><button id="peek">تلميح</button><button id="play">اسمع</button></nav>
+<script>
+const $=id=>document.getElementById(id),API='https://api.alquran.cloud/v1/surah';
+const get=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},set=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}};
+const norm=s=>s.replace(/\u0670/g,'').replace(/[^\u0621-\u064A\u0671]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'');
+function dist(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]}
+const same=(a,b)=>a===b||(b.length>3&&dist(a,b)<=1);
+let words=[],ayahs=[],pos=0,on=false,rec,hidden=false,audio;
+async function init(){try{const d=(await(await fetch(API)).json()).data;$('surah').innerHTML=d.map(s=>`<option value="${s.number}">${s.number}. ${s.name}</option>`).join('')}catch{$('msg').textContent='تعذر التحميل. اتأكد من النت وافتح الصفحة تاني.'}}
+async function load(){stop();const n=+$('surah').value;$('msg').textContent='جاري التحميل…';
+try{const d=(await(await fetch(`${API}/${n}/quran-simple`)).json()).data;
+ayahs=d.ayahs;words=[];pos=0;$('text').innerHTML='';
+for(const y of ayahs){let t=y.text.trim().split(/\s+/);if(y.numberInSurah==1&&n!=1&&n!=9)t=t.slice(4);
+for(const w of t){if(!norm(w))continue;const el=document.createElement('span');el.className='w'+(hidden?' h':'');el.textContent=w;$('text').append(el,' ');words.push({el,k:norm(w),w,at:`${d.name} آية ${y.numberInSurah}`})}
+$('text').insertAdjacentHTML('beforeend',`<span class="n">﴿${y.numberInSurah}﴾</span> `)}
+$('msg').textContent=''}catch{$('msg').textContent='تعذر تحميل السورة. جرب تاني.'}}
+function mistake(x,said){if(x.bad)return;x.bad=true;x.el.className='w no';navigator.vibrate?.(150);const l=get('log',[]);l.unshift({w:x.w,at:x.at,said,d:new Date().toLocaleDateString('ar-EG')});set('log',l.slice(0,200));showLog()}
+function hear(text){for(const s of text.split(/\s+/).map(norm).filter(Boolean)){const x=words[pos];if(!x)break;let j=-1;for(let i=pos;i<pos+4&&words[i];i++)if(same(s,words[i].k)){j=i;break}
+if(j<0){if(!(pos&&same(s,words[pos-1].k)))mistake(x,s);continue}
+for(;pos<j;pos++)mistake(words[pos],'(اتنسيت)');if(!words[j].bad)words[j].el.className='w ok';pos++}
+words[pos]?.el.scrollIntoView({block:'center'});if(words.length&&pos>=words.length){stop();$('msg').textContent=`خلصت. كلمات فيها غلط: ${words.filter(w=>w.bad).length}`}}
+function stop(){on=false;rec?.abort();$('mic').textContent='ابدأ التسميع'}
+$('mic').onclick=()=>{if(on)return stop();if(!words.length){$('msg').textContent='السورة لسه متحملتش. افتح التطبيق من رابط https في Chrome، مش من معاينة الملف.';return}const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('msg').textContent='المتصفح ده مش بيدعم التعرف على الصوت. افتح بـ Chrome.';return}
+if(pos>=words.length){pos=0;words.forEach(w=>{w.bad=false;w.el.className='w'+(hidden?' h':'')})}
+audio?.pause();rec=new R();rec.lang='ar-SA';rec.interimResults=true;let used=0;rec.onstart=()=>used=0;
+rec.onresult=e=>{const r=e.results[e.resultIndex],t=r[0].transcript.trim().split(/\s+/);
+if(r.isFinal){hear(t.slice(used).join(' '));used=0;return}
+while(used<t.length&&words[pos]&&same(norm(t[used]),words[pos].k)){words[pos].el.className='w ok';pos++;used++}
+words[pos]?.el.scrollIntoView({block:'nearest'})};
+rec.onerror=e=>{if(!['no-speech','aborted'].includes(e.error)){on=false;$('msg').textContent='مشكلة في الميكروفون أو النت: '+e.error}};
+rec.onend=()=>{if(on)rec.start();else $('mic').textContent='ابدأ التسميع'};on=true;rec.start();$('mic').textContent='وقف';$('msg').textContent=''};
+$('hide').onclick=()=>{hidden=!hidden;words.slice(pos).forEach(w=>{if(!w.bad)w.el.classList.toggle('h',hidden)});$('hide').textContent=hidden?'اظهر':'اخفي'};
+$('peek').onclick=()=>words[pos]?.el.classList.remove('h');
+$('play').onclick=()=>{if(audio&&!audio.paused){audio.pause();return}stop();let i=0;const next=()=>{if(!ayahs[i])return;audio=new Audio(`https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ayahs[i++].number}.mp3`);audio.onended=next;audio.play()};next()};
+function showLog(){$('log').innerHTML=get('log',[]).map(m=>`<p><b>${m.w}</b> (${m.at})، ${m.d}</p>`).join('')||'<p>مفيش أخطاء متسجلة.</p>'}
+$('clr').onclick=()=>{set('log',[]);showLog()};
+$('surah').onchange=load;showLog();init().then(()=>{if($('surah').value)load()});
+</script></body></html>
